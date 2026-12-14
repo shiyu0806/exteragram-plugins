@@ -1,19 +1,27 @@
 from base_plugin import BasePlugin, MethodHook
 from hook_utils import java_class
 
+try:
+    from hook_utils import get_private_field
+except Exception:
+    get_private_field = None
+
 __id__ = "hold_2x_anywhere"
 __name__ = "Hold 2x Anywhere"
 __description__ = (
-    "Long-pressing either side of a video plays it forward at 2x, "
+    "Long-pressing anywhere on a video plays it forward at 2x, "
     "instead of the left side rewinding. Release to restore normal speed. "
-    "For videos longer than 3 minutes the left side behaves like the right "
-    "side (fast-forward), and the middle third stays inactive, as in stock."
+    "Works for long videos too: they use the same 2x speed control "
+    "instead of the stock seek-by-seconds fast-forward."
 )
 __author__ = "Muse"
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 __app_version__ = ">=12.5.1"
 __sdk_version__ = ">=1.4.4.3"
 __category__ = "media"
+
+# androidx.media3.common.C.TIME_UNSET
+_TIME_UNSET = -9223372036854775807
 
 
 class _ForceForwardHook(MethodHook):
@@ -21,7 +29,8 @@ class _ForceForwardHook(MethodHook):
 
     VideoPlayerRewinder sets its initial speed from this flag alone
     (forward -> +2.0x, backward -> -2.0x), so forcing it makes a
-    left-side long press identical to a right-side one.
+    left-side long press identical to a right-side one. This covers
+    callers other than PhotoViewer.onLongPress (e.g. web-view videos).
     """
 
     def before_hooked_method(self, param):
@@ -32,21 +41,90 @@ class _ForceForwardHook(MethodHook):
             pass
 
 
+class _PhotoViewerLongPressHook(MethodHook):
+    """Replace PhotoViewer.onLongPress() (no-arg).
+
+    Stock behaviour splits by duration: videos up to 3 minutes use
+    VideoPlayerRewinder (temporary 2x), longer videos use
+    OldVideoPlayerRewinder (seek-by-seconds fast-forward, middle third
+    inactive). Routing every long press through VideoPlayerRewinder
+    with forward=True gives hold-anywhere 2x at any duration. The
+    touch handler already cancels videoPlayerRewinder on release and
+    forwards move events to it, so slide-to-adjust keeps working.
+    On any failure the original method runs unchanged (v1 behaviour).
+    """
+
+    def __init__(self, plugin):
+        self._plugin = plugin
+
+    def before_hooked_method(self, param):
+        try:
+            if param.args:
+                # onLongPress(MotionEvent) is an empty override; ignore.
+                return
+            if get_private_field is None:
+                return
+            viewer = param.thisObject
+            video_player = get_private_field(viewer, "videoPlayer")
+            if video_player is None:
+                return
+            scale = get_private_field(viewer, "scale")
+            if scale is not None and float(scale) > 1.35:
+                return
+            current = int(video_player.getCurrentPosition())
+            total = int(video_player.getDuration())
+            if current == _TIME_UNSET or total < 8 * 1000:
+                param.setResult(None)
+                return
+            rewinder = get_private_field(viewer, "videoPlayerRewinder")
+            if rewinder is None:
+                return
+            long_press_x = get_private_field(viewer, "longPressX")
+            current_speed = get_private_field(viewer, "currentVideoSpeed")
+            drawable = get_private_field(viewer, "seekSpeedDrawable")
+            rewinder.startRewind(
+                video_player,
+                True,
+                float(long_press_x) if long_press_x is not None else 0.0,
+                float(current_speed) if current_speed else 1.0,
+                drawable,
+            )
+            param.setResult(None)
+        except Exception as e:
+            try:
+                self._plugin.log(f"hold_2x_anywhere: onLongPress hook failed: {e}")
+            except Exception:
+                pass
+
+
 class Hold2xAnywherePlugin(BasePlugin):
     def on_plugin_load(self):
-        hook = _ForceForwardHook()
+        force_forward = _ForceForwardHook()
         for class_name in (
-            # Videos up to 3 minutes: modern speed-control rewind.
+            # Modern speed-control rewind (2x).
             "org.telegram.messenger.video.VideoPlayerRewinder",
-            # Videos over 3 minutes: legacy rewind (4x, escalating).
+            # Legacy seek rewind; only reached if the PhotoViewer hook
+            # below fails, where forcing forward keeps v1 behaviour.
             "org.telegram.messenger.video.OldVideoPlayerRewinder",
         ):
             clazz = java_class(class_name)
             if clazz is None:
                 self.log(f"hold_2x_anywhere: class not found: {class_name}")
                 continue
-            handles = self.hook_all_methods(clazz, "startRewind", hook)
+            handles = self.hook_all_methods(clazz, "startRewind", force_forward)
             self.log(
                 f"hold_2x_anywhere: {class_name}.startRewind "
                 f"{'hooked' if handles else 'FAILED'}"
             )
+
+        viewer_class = java_class("org.telegram.ui.PhotoViewer")
+        if viewer_class is None:
+            self.log("hold_2x_anywhere: class not found: org.telegram.ui.PhotoViewer")
+            return
+        handles = self.hook_all_methods(
+            viewer_class, "onLongPress", _PhotoViewerLongPressHook(self)
+        )
+        self.log(
+            "hold_2x_anywhere: PhotoViewer.onLongPress "
+            f"{'hooked' if handles else 'FAILED'}"
+        )
