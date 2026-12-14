@@ -8,16 +8,16 @@
     {
       "id": "hold_2x_anywhere",
       "name": "Hold 2x Anywhere",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "file": "hold_2x_anywhere.plugin",
-      "sha256": "9737f5a61a25b3243939f335ac355f415b6750634d2b3f4d43b5cece2bc15801",
-      "size": 1895,
-      "description": "Long-pressing either side of a video plays it forward at 2x, instead of the left side rewinding. Release to restore normal speed.",
+      "sha256": "e39aff0e7a6427fbb04243ff670542650a957d92335eb21e7c89bc1c65065a68",
+      "size": 4960,
+      "description": "Long-pressing anywhere on a video plays it forward at 2x, instead of the left side rewinding. Release to restore normal speed. Long videos use the same 2x instead of seek-by-seconds fast-forward.",
       "author": "Muse",
       "app_version": ">=12.5.1",
       "sdk_version": ">=1.4.4.3",
       "category": "media",
-      "updated_at": "2026-12-14T07:21:45Z"
+      "updated_at": "2026-12-14T08:30:11Z"
     }
   ]
 }
