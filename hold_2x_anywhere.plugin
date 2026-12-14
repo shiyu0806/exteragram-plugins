@@ -1,0 +1,52 @@
+from base_plugin import BasePlugin, MethodHook
+from hook_utils import java_class
+
+__id__ = "hold_2x_anywhere"
+__name__ = "Hold 2x Anywhere"
+__description__ = (
+    "Long-pressing either side of a video plays it forward at 2x, "
+    "instead of the left side rewinding. Release to restore normal speed. "
+    "For videos longer than 3 minutes the left side behaves like the right "
+    "side (fast-forward), and the middle third stays inactive, as in stock."
+)
+__author__ = "Muse"
+__version__ = "1.0.0"
+__app_version__ = ">=12.5.1"
+__sdk_version__ = ">=1.4.4.3"
+__category__ = "media"
+
+
+class _ForceForwardHook(MethodHook):
+    """startRewind(player, forward, ...) -> always forward.
+
+    VideoPlayerRewinder sets its initial speed from this flag alone
+    (forward -> +2.0x, backward -> -2.0x), so forcing it makes a
+    left-side long press identical to a right-side one.
+    """
+
+    def before_hooked_method(self, param):
+        try:
+            if param.args is not None and len(param.args) > 1:
+                param.args[1] = True
+        except Exception:
+            pass
+
+
+class Hold2xAnywherePlugin(BasePlugin):
+    def on_plugin_load(self):
+        hook = _ForceForwardHook()
+        for class_name in (
+            # Videos up to 3 minutes: modern speed-control rewind.
+            "org.telegram.messenger.video.VideoPlayerRewinder",
+            # Videos over 3 minutes: legacy rewind (4x, escalating).
+            "org.telegram.messenger.video.OldVideoPlayerRewinder",
+        ):
+            clazz = java_class(class_name)
+            if clazz is None:
+                self.log(f"hold_2x_anywhere: class not found: {class_name}")
+                continue
+            handles = self.hook_all_methods(clazz, "startRewind", hook)
+            self.log(
+                f"hold_2x_anywhere: {class_name}.startRewind "
+                f"{'hooked' if handles else 'FAILED'}"
+            )
