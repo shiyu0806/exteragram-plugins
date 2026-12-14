@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "name": "shiyu0806 plugins",
+  "description": "exteraGram plugins",
+  "author": "shiyu0806",
+  "homepage": "https://github.com/shiyu0806/exteragram-plugins",
+  "plugins": [
+    {
+      "id": "hold_2x_anywhere",
+      "name": "Hold 2x Anywhere",
+      "version": "1.0.0",
+      "file": "hold_2x_anywhere.plugin",
+      "sha256": "9737f5a61a25b3243939f335ac355f415b6750634d2b3f4d43b5cece2bc15801",
+      "size": 1895,
+      "description": "Long-pressing either side of a video plays it forward at 2x, instead of the left side rewinding. Release to restore normal speed.",
+      "author": "Muse",
+      "app_version": ">=12.5.1",
+      "sdk_version": ">=1.4.4.3",
+      "category": "media",
+      "updated_at": "2026-12-14T07:21:45Z"
+    }
+  ]
+}
